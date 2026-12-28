@@ -1,0 +1,489 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email in [
+          'cr24.7.support@gmail.com',
+          'traderytrifat@gmail.com',
+          'nonmtg32@gmail.com'
+        ] ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSafeUrl(url) {
+      return url is string && (
+        url.size() == 0 ||
+        (url.size() <= 1000 && url.matches('^https?://.+'))
+      );
+    }
+
+    function isSafePhotoUrl(url) {
+      return url is string && (
+        url.size() == 0 ||
+        (url.size() <= 500 && url.matches('^https?://.+'))
+      );
+    }
+
+    function isSafeImageData(data) {
+      return data is string && (
+        data.size() == 0 ||
+        (data.size() <= 420000 && data.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isSafeSignatureData(data) {
+      return data is string && (
+        data.size() == 0 ||
+        (data.size() <= 120000 && data.matches('^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidMember(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_-]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 && data.handle.matches('^[a-zA-Z0-9_]+$') &&
+        isSafePhotoUrl(data.photoURL) &&
+        data.bio is string && data.bio.size() <= 160 &&
+        data.visibility == 'community' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        (!('firstName' in data) || (data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60)) &&
+        (!('lastName' in data) || (data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 60)) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 24 && data.phoneNumber.matches('^[0-9+() -]+$'))) &&
+        (!('telegramUsername' in data) || (data.telegramUsername is string && data.telegramUsername.size() >= 3 && data.telegramUsername.size() <= 33 && data.telegramUsername.matches('^@?[a-zA-Z0-9_]{3,32}$'))) &&
+        (!('agreementAccepted' in data) || data.agreementAccepted is bool) &&
+        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        (!('onboardingCompletedAt' in data) || data.onboardingCompletedAt is timestamp) &&
+        (!('rulesAgreementAccepted' in data) || data.rulesAgreementAccepted is bool) &&
+        (!('rulesAgreementCompletedAt' in data) || data.rulesAgreementCompletedAt is timestamp) &&
+        (!('signatureData' in data) || isSafeSignatureData(data.signatureData)) &&
+        (!('verificationCompleted' in data) || data.verificationCompleted is bool) &&
+        (!('verificationCompletedAt' in data) || data.verificationCompletedAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChannel(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.description is string && data.description.size() <= 200 &&
+        data.channelType in ['chat', 'photos', 'videos', 'announcements'] &&
+        data.visibility == 'community' &&
+        data.iconKey in ['general', 'videos', 'music', 'gaming', 'tech', 'news'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_-]+$') &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 140 &&
+        data.lastMessageSender is string && data.lastMessageSender.size() <= 60 &&
+        data.lastMessageAt is timestamp &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, pathChannelId) {
+      return data.channelId is string && data.channelId == pathChannelId && isValidId(data.channelId) &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 && data.senderId.matches('^[a-zA-Z0-9_-]+$') &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.senderHandle is string && data.senderHandle.size() >= 2 && data.senderHandle.size() <= 32 && data.senderHandle.matches('^[a-zA-Z0-9_]+$') &&
+        isSafePhotoUrl(data.senderPhoto) &&
+        data.text is string && data.text.size() <= 1500 &&
+        isSafeUrl(data.videoUrl) &&
+        data.videoPlatform in ['none', 'youtube', 'mp4', 'gdrive', 'vimeo', 'tiktok', 'link'] &&
+        data.videoTitle is string && data.videoTitle.size() <= 120 &&
+        (!('imageData' in data) || isSafeImageData(data.imageData)) &&
+        (!('imageTitle' in data) || (data.imageTitle is string && data.imageTitle.size() <= 120)) &&
+        (data.text.size() > 0 || data.videoUrl.size() > 0 || ('imageData' in data && data.imageData.size() > 0)) &&
+        data.replyToId is string && data.replyToId.size() <= 128 &&
+        data.replyToSender is string && data.replyToSender.size() <= 60 &&
+        data.replyToPreview is string && data.replyToPreview.size() <= 120 &&
+        data.isPinned is bool &&
+        data.reactionCount is int && data.reactionCount >= 0 && data.reactionCount <= 100000 &&
+        data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReaction(data, pathChannelId, pathMessageId, pathReactionUserId) {
+      return data.userId is string && data.userId == pathReactionUserId && isValidId(data.userId) &&
+        data.channelId is string && data.channelId == pathChannelId && isValidId(data.channelId) &&
+        data.messageId is string && data.messageId == pathMessageId && isValidId(data.messageId) &&
+        data.emoji in ['heart', 'fire', 'laugh', 'clap'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidComment(data, pathChannelId, pathMessageId) {
+      return data.channelId is string && data.channelId == pathChannelId && isValidId(data.channelId) &&
+        data.messageId is string && data.messageId == pathMessageId && isValidId(data.messageId) &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 && data.authorId.matches('^[a-zA-Z0-9_-]+$') &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        isSafePhotoUrl(data.authorPhoto) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_-]+$') &&
+        data.channelId is string && isValidId(data.channelId) &&
+        data.messageId is string && isValidId(data.messageId) &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+') &&
+        data.videoPlatform in ['youtube', 'mp4', 'gdrive', 'vimeo', 'tiktok', 'link'] &&
+        data.videoTitle is string && data.videoTitle.size() <= 120 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPhotoBookmark(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_-]+$') &&
+        data.channelId is string && isValidId(data.channelId) &&
+        data.messageId is string && isValidId(data.messageId) &&
+        data.imageData is string && data.imageData.size() >= 1 && data.imageData.size() <= 420000 &&
+        data.imageData.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') &&
+        data.imageTitle is string && data.imageTitle.size() <= 120 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.createdAt is timestamp;
+    }
+
+    function isCommunityChannel(channelId) {
+      return exists(/databases/$(database)/documents/channels/$(channelId)) &&
+        get(/databases/$(database)/documents/channels/$(channelId)).data.visibility == 'community';
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{userId} — Read-only admin lookup doc
+    // ------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /members/{userId} — Public community profiles (NO PII)
+    // ------------------------------------------------------------------
+    match /members/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || (resource != null && resource.data.visibility == 'community'));
+      allow list: if isSignedIn() && resource.data.visibility == 'community';
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().uid == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'displayName', 'handle', 'photoURL', 'bio', 'visibility', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'handle', 'photoURL', 'bio', 'visibility', 'createdAt', 'updatedAt']) &&
+        isValidMember(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().visibility == existing().visibility &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'bio', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // /userPrivate/{userId} — Isolated PII (owner only)
+    // ------------------------------------------------------------------
+    match /userPrivate/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().uid == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'firstName', 'lastName', 'phoneNumber', 'telegramUsername', 'agreementAccepted', 'onboardingCompleted', 'onboardingCompletedAt', 'rulesAgreementAccepted', 'rulesAgreementCompletedAt', 'signatureData', 'verificationCompleted', 'verificationCompletedAt', 'updatedAt']) &&
+        isValidUserPrivate(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'firstName', 'lastName', 'phoneNumber', 'telegramUsername', 'agreementAccepted', 'onboardingCompleted', 'onboardingCompletedAt', 'rulesAgreementAccepted', 'rulesAgreementCompletedAt', 'signatureData', 'verificationCompleted', 'verificationCompletedAt', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ------------------------------------------------------------------
+    // /channels/{channelId} — Community channels
+    // ------------------------------------------------------------------
+    match /channels/{channelId} {
+      allow get: if isSignedIn() && (resource == null || resource.data.visibility == 'community');
+      allow list: if isSignedIn() && resource.data.visibility == 'community';
+
+      allow create: if isVerified() &&
+        isValidId(channelId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll([
+          'title', 'description', 'channelType', 'visibility', 'iconKey',
+          'createdBy', 'lastMessageText', 'lastMessageSender', 'lastMessageAt',
+          'messageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'description', 'channelType', 'visibility', 'iconKey',
+          'createdBy', 'lastMessageText', 'lastMessageSender', 'lastMessageAt',
+          'messageCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidChannel(incoming()) &&
+        incoming().messageCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(channelId) &&
+        isValidChannel(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().visibility == existing().visibility &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Channel creator or Admin editing channel info
+          ((isAdmin() || existing().createdBy == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'iconKey', 'channelType', 'updatedAt'])) ||
+          // Tier 2: Any verified member bumping channel preview on message send
+          (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSender', 'lastMessageAt', 'messageCount', 'updatedAt']) &&
+            incoming().lastMessageAt == request.time &&
+            incoming().messageCount == existing().messageCount + 1) ||
+          // Tier 2b: Adjusting count on message delete
+          (incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']) &&
+            incoming().messageCount == existing().messageCount - 1)
+        );
+
+      allow delete: if isValidId(channelId) && (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+
+      // ----------------------------------------------------------------
+      // /channels/{channelId}/messages/{messageId}
+      // ----------------------------------------------------------------
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && (channelId == 'qxinfo-community' || isCommunityChannel(channelId));
+        allow list: if isSignedIn() && (channelId == 'qxinfo-community' || isCommunityChannel(channelId));
+
+        allow create: if isVerified() &&
+          isValidId(channelId) &&
+          isValidId(messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'channelId', 'senderId', 'senderName', 'senderHandle', 'senderPhoto',
+            'text', 'videoUrl', 'videoPlatform', 'videoTitle', 'imageData', 'imageTitle',
+            'replyToId', 'replyToSender', 'replyToPreview',
+            'isPinned', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'channelId', 'senderId', 'senderName', 'senderHandle', 'senderPhoto',
+            'text', 'videoUrl', 'videoPlatform', 'videoTitle', 'imageData', 'imageTitle',
+            'replyToId', 'replyToSender', 'replyToPreview',
+            'isPinned', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMessage(incoming(), channelId) &&
+          incoming().reactionCount == 0 &&
+          incoming().commentCount == 0 &&
+          incoming().isPinned == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            (channelId == 'qxinfo-community' && isAdmin()) ||
+            (
+              channelId != 'qxinfo-community' &&
+              incoming().videoUrl == '' &&
+              incoming().videoPlatform == 'none' &&
+              isCommunityChannel(channelId) &&
+              (
+                get(/databases/$(database)/documents/channels/$(channelId)).data.channelType != 'announcements' ||
+                isAdmin() ||
+                get(/databases/$(database)/documents/channels/$(channelId)).data.createdBy == request.auth.uid
+              )
+            )
+          );
+
+        allow update: if isVerified() &&
+          isValidId(channelId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming(), channelId) &&
+          incoming().channelId == existing().channelId &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (channelId == 'qxinfo-community' || isCommunityChannel(channelId)) && (
+            // Tier 1: Sender editing own message text or photo title
+            (existing().senderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageTitle', 'updatedAt'])) ||
+            // Tier 1b: Admin or Channel Creator pinning/unpinning
+            ((isAdmin() || (channelId != 'qxinfo-community' && get(/databases/$(database)/documents/channels/$(channelId)).data.createdBy == request.auth.uid)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt'])) ||
+            // Tier 2: Any verified member bumping reactionCount by +/-1 atomically
+            (incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'updatedAt']) &&
+              (
+                (incoming().reactionCount == existing().reactionCount + 1 &&
+                  !exists(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)/reactions/$(request.auth.uid)) &&
+                  existsAfter(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)/reactions/$(request.auth.uid))) ||
+                (incoming().reactionCount == existing().reactionCount - 1 &&
+                  exists(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)/reactions/$(request.auth.uid)) &&
+                  !existsAfter(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)/reactions/$(request.auth.uid)))
+              )) ||
+            // Tier 2b: Any verified member bumping commentCount by +/-1
+            (incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
+              (incoming().commentCount == existing().commentCount + 1 ||
+               incoming().commentCount == existing().commentCount - 1))
+          );
+
+        allow delete: if isValidId(channelId) && isValidId(messageId) &&
+          (isAdmin() || (isVerified() && existing().senderId == request.auth.uid));
+
+        // --------------------------------------------------------------
+        // /channels/{channelId}/messages/{messageId}/reactions/{reactionUserId}
+        // --------------------------------------------------------------
+        match /reactions/{reactionUserId} {
+          allow get: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && isValidId(reactionUserId) && (channelId == 'qxinfo-community' || isCommunityChannel(channelId));
+          allow list: if isSignedIn() && (channelId == 'qxinfo-community' || isCommunityChannel(channelId));
+
+          allow create: if isVerified() &&
+            isValidId(channelId) &&
+            isValidId(messageId) &&
+            isValidId(reactionUserId) &&
+            reactionUserId == request.auth.uid &&
+            incoming().keys().hasAll(['userId', 'channelId', 'messageId', 'emoji', 'createdAt']) &&
+            incoming().keys().hasOnly(['userId', 'channelId', 'messageId', 'emoji', 'createdAt']) &&
+            isValidReaction(incoming(), channelId, messageId, reactionUserId) &&
+            incoming().createdAt == request.time &&
+            (channelId == 'qxinfo-community' || isCommunityChannel(channelId)) &&
+            exists(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)) &&
+            getAfter(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.reactionCount ==
+              get(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.reactionCount + 1;
+
+          allow update: if isVerified() &&
+            isValidId(channelId) &&
+            isValidId(messageId) &&
+            isValidId(reactionUserId) &&
+            reactionUserId == request.auth.uid &&
+            isValidReaction(incoming(), channelId, messageId, reactionUserId) &&
+            incoming().userId == existing().userId &&
+            incoming().channelId == existing().channelId &&
+            incoming().messageId == existing().messageId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['emoji']);
+
+          allow delete: if isVerified() &&
+            isValidId(channelId) &&
+            isValidId(messageId) &&
+            isValidId(reactionUserId) &&
+            reactionUserId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.reactionCount ==
+              get(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.reactionCount - 1;
+        }
+
+        // --------------------------------------------------------------
+        // /channels/{channelId}/messages/{messageId}/comments/{commentId}
+        // --------------------------------------------------------------
+        match /comments/{commentId} {
+          allow get: if isSignedIn() && isValidId(channelId) && isValidId(messageId) && isValidId(commentId) && isCommunityChannel(channelId);
+          allow list: if isSignedIn() && isCommunityChannel(channelId);
+
+          allow create: if isVerified() &&
+            isValidId(channelId) &&
+            isValidId(messageId) &&
+            isValidId(commentId) &&
+            incoming().authorId == request.auth.uid &&
+            incoming().keys().hasAll(['channelId', 'messageId', 'authorId', 'authorName', 'authorPhoto', 'text', 'createdAt']) &&
+            incoming().keys().hasOnly(['channelId', 'messageId', 'authorId', 'authorName', 'authorPhoto', 'text', 'createdAt']) &&
+            isValidComment(incoming(), channelId, messageId) &&
+            incoming().createdAt == request.time &&
+            isCommunityChannel(channelId) &&
+            exists(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)) &&
+            getAfter(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.commentCount ==
+              get(/databases/$(database)/documents/channels/$(channelId)/messages/$(messageId)).data.commentCount + 1;
+
+          allow update: if false;
+
+          allow delete: if isValidId(channelId) && isValidId(messageId) && isValidId(commentId) &&
+            (isAdmin() || (isVerified() && existing().authorId == request.auth.uid));
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /videoBookmarks/{bookmarkId} — Private saved videos per user
+    // ------------------------------------------------------------------
+    match /videoBookmarks/{bookmarkId} {
+      allow get: if isSignedIn() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isValidId(bookmarkId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ownerId', 'channelId', 'messageId', 'videoUrl', 'videoPlatform', 'videoTitle', 'senderName', 'createdAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'channelId', 'messageId', 'videoUrl', 'videoPlatform', 'videoTitle', 'senderName', 'createdAt']) &&
+        isValidBookmark(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(bookmarkId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // /photoBookmarks/{bookmarkId} — Private saved photos per user
+    // ------------------------------------------------------------------
+    match /photoBookmarks/{bookmarkId} {
+      allow get: if isSignedIn() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isValidId(bookmarkId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ownerId', 'channelId', 'messageId', 'imageData', 'imageTitle', 'senderName', 'createdAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'channelId', 'messageId', 'imageData', 'imageTitle', 'senderName', 'createdAt']) &&
+        isValidPhotoBookmark(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(bookmarkId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

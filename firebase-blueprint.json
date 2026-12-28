@@ -1,0 +1,556 @@
+{
+  "entities": {
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Public community member profile without PII (no email or phone).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "handle", "photoURL", "bio", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII record isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[0-9+() -]+$"
+        },
+        "telegramUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 33,
+          "pattern": "^@?[a-zA-Z0-9_]{3,32}$"
+        },
+        "agreementAccepted": {
+          "type": "boolean"
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "onboardingCompletedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "rulesAgreementAccepted": {
+          "type": "boolean"
+        },
+        "rulesAgreementCompletedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signatureData": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120000
+        },
+        "verificationCompleted": {
+          "type": "boolean"
+        },
+        "verificationCompletedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Telegram-style community chat or video-link channel.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "channelType": {
+          "type": "string",
+          "enum": ["chat", "photos", "videos", "announcements"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["community"]
+        },
+        "iconKey": {
+          "type": "string",
+          "enum": ["general", "videos", "music", "gaming", "tech", "news"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastMessageText": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "lastMessageSender": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "channelType",
+        "visibility",
+        "iconKey",
+        "createdBy",
+        "lastMessageText",
+        "lastMessageSender",
+        "lastMessageAt",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Real-time message or embedded video-link post inside a channel.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "senderPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "videoPlatform": {
+          "type": "string",
+          "enum": ["none", "youtube", "mp4", "gdrive", "vimeo", "tiktok", "link"]
+        },
+        "videoTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 420000
+        },
+        "imageTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "replyToId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "replyToSender": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "replyToPreview": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "reactionCount": {
+          "type": "integer"
+        },
+        "commentCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "channelId",
+        "senderId",
+        "senderName",
+        "senderHandle",
+        "senderPhoto",
+        "text",
+        "videoUrl",
+        "videoPlatform",
+        "videoTitle",
+        "imageData",
+        "imageTitle",
+        "replyToId",
+        "replyToSender",
+        "replyToPreview",
+        "isPinned",
+        "reactionCount",
+        "commentCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reaction": {
+      "title": "Reaction",
+      "description": "Single per-user reaction on a message.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "emoji": {
+          "type": "string",
+          "enum": ["heart", "fire", "laugh", "clap"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "channelId", "messageId", "emoji", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Threaded reply comment attached to a message or video post.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["channelId", "messageId", "authorId", "authorName", "authorPhoto", "text", "createdAt"]
+    },
+    "VideoBookmark": {
+      "title": "VideoBookmark",
+      "description": "Private saved video link owned by a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "videoPlatform": {
+          "type": "string",
+          "enum": ["youtube", "mp4", "gdrive", "vimeo", "tiktok", "link"]
+        },
+        "videoTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "channelId",
+        "messageId",
+        "videoUrl",
+        "videoPlatform",
+        "videoTitle",
+        "senderName",
+        "createdAt"
+      ]
+    },
+    "PhotoBookmark": {
+      "title": "PhotoBookmark",
+      "description": "Private saved gallery photo post owned by a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 420000
+        },
+        "imageTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "channelId",
+        "messageId",
+        "imageData",
+        "imageTitle",
+        "senderName",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only server-managed admin flag document.",
+      "type": "object",
+      "properties": {
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["grantedAt"]
+    }
+  },
+  "firestore": {
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Public community profiles visible to authenticated members."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII records readable and writable only by the owner."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role documents readable only by the matching user; writes denied from clients."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Community chat and video-link channels."
+    },
+    "/channels/{channelId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Real-time messages and embedded video posts inside a channel."
+    },
+    "/channels/{channelId}/messages/{messageId}/reactions/{reactionUserId}": {
+      "schema": { "$ref": "#/entities/Reaction" },
+      "description": "One reaction document per user per message."
+    },
+    "/channels/{channelId}/messages/{messageId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Threaded reply comments on a message or video post."
+    },
+    "/videoBookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/VideoBookmark" },
+      "description": "Legacy private saved video links scoped to ownerId."
+    },
+    "/photoBookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/PhotoBookmark" },
+      "description": "Private saved gallery photos scoped to ownerId."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AddaGram",
+  "description": "Telegram-style real-time community chat and in-app video link sharing hub powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
