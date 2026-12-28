@@ -33,13 +33,17 @@ import { auth, db, googleProvider, handleFirestoreError, OperationType } from '.
 import {
   BLUEPRINT_LIMITS,
   clampText,
+  DEFAULT_CHANNEL_CONFIG,
   isAdminEmail,
   makeSafeDocId,
+  normalizeAdminEmailDocId,
   sanitizeHandle,
   sanitizePhotoUrl,
   SIGNATURE_DATA_PATTERN,
   type Channel,
+  type ChannelConfig,
   type ChannelIconKey,
+  type ChannelStory,
   type ChannelType,
   type MemberProfile,
   type Message,
@@ -61,6 +65,9 @@ import {
   type VerificationProfileData,
 } from './components/VerificationCertificateView';
 import { CommunityChannelView } from './components/CommunityChannelView';
+import { CommunityHubView } from './components/CommunityHubView';
+import { OwnerChatView } from './components/OwnerChatView';
+import { AdminCertificatesView } from './components/AdminCertificatesView';
 import { unlockAudio } from './utils/soundEffects';
 import { Sidebar } from './components/Sidebar';
 import { MessageBubble } from './components/MessageBubble';
@@ -86,6 +93,8 @@ function QxInfoApp() {
   const [onboardingStatus, setOnboardingStatus] = useState<
     'loading' | 'welcome' | 'pending' | 'agreement' | 'signature' | 'verification' | 'completed'
   >('loading');
+  const [postOnboardingScreen, setPostOnboardingScreen] = useState<'community' | 'hub' | 'ownerChat' | 'certificates'>('community');
+  const historySeededRef = useRef(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [privateDetails, setPrivateDetails] = useState<VerificationProfileData>({
     firstName: '',
@@ -141,13 +150,138 @@ function QxInfoApp() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const shouldScrollRef = useRef(true);
 
-  const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email));
+  const [isDynamicAdmin, setIsDynamicAdmin] = useState(false);
+  const [channelConfig, setChannelConfig] = useState<ChannelConfig>(DEFAULT_CHANNEL_CONFIG);
+  const [channelStories, setChannelStories] = useState<ChannelStory[]>([]);
+  const [dmTargetSubscriber, setDmTargetSubscriber] = useState<MemberProfile | null>(null);
+
+  const isAdmin = Boolean(
+    user?.emailVerified && (isAdminEmail(user?.email) || isDynamicAdmin),
+  );
+
+  // Check if signed-in Gmail was granted dynamic admin access in /adminEmails
+  useEffect(() => {
+    if (!user?.email || !user.emailVerified || isAdminEmail(user.email)) {
+      setIsDynamicAdmin(false);
+      return;
+    }
+    let active = true;
+    const emailDocId = normalizeAdminEmailDocId(user.email);
+    const checkDynamicAdmin = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'adminEmails', emailDocId));
+        if (active) setIsDynamicAdmin(snap.exists());
+      } catch {
+        if (active) setIsDynamicAdmin(false);
+      }
+    };
+    void checkDynamicAdmin();
+    return () => {
+      active = false;
+    };
+  }, [user?.email, user?.emailVerified]);
+
+  // Live subscription to global channelConfig/main
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(
+      doc(db, 'channelConfig', 'main'),
+      (snap) => {
+        if (snap.exists()) {
+          setChannelConfig({
+            ...DEFAULT_CHANNEL_CONFIG,
+            ...(snap.data() as Partial<ChannelConfig>),
+          });
+        } else {
+          setChannelConfig(DEFAULT_CHANNEL_CONFIG);
+        }
+      },
+      () => {
+        // Fallback silently to defaults if doc doesn't exist yet or rules aren't deployed
+      },
+    );
+    return unsub;
+  }, [user?.uid]);
+
+  // Live subscription to channel stories (unexpired only)
+  useEffect(() => {
+    if (!user) return;
+    const q = query(
+      collection(db, 'channelStories'),
+      orderBy('createdAt', 'desc'),
+      limit(12),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const nowMs = Date.now();
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ChannelStory, 'id'>),
+          }))
+          .filter((s) => !s.expiresAt || s.expiresAt.toMillis() > nowMs)
+          .reverse();
+        setChannelStories(list);
+      },
+      () => {
+        // Ignore if rules not deployed yet
+      },
+    );
+    return unsub;
+  }, [user?.uid]);
+
+  const handleDeleteStory = useCallback(async (story: ChannelStory) => {
+    const path = `channelStories/${story.id}`;
+    try {
+      await deleteDoc(doc(db, path));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  }, []);
 
   const flashNotice = useCallback((text: string) => {
     setNoticeText(text);
     window.setTimeout(() => {
       setNoticeText((curr) => (curr === text ? null : curr));
     }, 3200);
+  }, []);
+
+  // Browser / device back button handling between Community, Hub, and Owner Chat
+  useEffect(() => {
+    if (onboardingStatus !== 'completed' || !SHOW_BLANK_PAGE_AFTER_ONBOARDING) {
+      historySeededRef.current = false;
+      return;
+    }
+
+    if (!historySeededRef.current) {
+      historySeededRef.current = true;
+      window.history.replaceState({ qxScreen: 'hub' }, '');
+      window.history.pushState({ qxScreen: 'community' }, '');
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      const next = (event.state as { qxScreen?: string } | null)?.qxScreen;
+      if (next === 'community' || next === 'hub' || next === 'ownerChat' || next === 'certificates') {
+        setPostOnboardingScreen(next);
+      } else {
+        setPostOnboardingScreen('hub');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [onboardingStatus]);
+
+  const navigatePostOnboarding = useCallback((next: 'community' | 'hub' | 'ownerChat' | 'certificates') => {
+    setPostOnboardingScreen(next);
+    try {
+      window.history.pushState({ qxScreen: next }, '');
+    } catch {
+      // ignore history errors inside restricted frames
+    }
   }, []);
 
   // Theme sync
@@ -1065,12 +1199,69 @@ function QxInfoApp() {
   }
 
   if (onboardingStatus === 'completed' && SHOW_BLANK_PAGE_AFTER_ONBOARDING) {
+    if (postOnboardingScreen === 'hub' || (postOnboardingScreen === 'certificates' && !isAdmin)) {
+      return (
+        <CommunityHubView
+          user={user}
+          profile={profile}
+          isAdmin={isAdmin}
+          channelConfig={channelConfig}
+          onOpenCommunity={() => navigatePostOnboarding('community')}
+          onOpenOwnerChat={() => {
+            setDmTargetSubscriber(null);
+            navigatePostOnboarding('ownerChat');
+          }}
+          onOpenCertificates={isAdmin ? () => navigatePostOnboarding('certificates') : undefined}
+          onViewCertificate={() => setOnboardingStatus('verification')}
+          onSignOut={handleSignOut}
+          onProfileUpdated={(nextName, nextBio) => {
+            setProfile((prev) =>
+              prev ? { ...prev, displayName: nextName, bio: nextBio } : prev,
+            );
+          }}
+        />
+      );
+    }
+
+    if (postOnboardingScreen === 'certificates' && isAdmin) {
+      return (
+        <AdminCertificatesView
+          isAdmin={isAdmin}
+          onBack={() => navigatePostOnboarding('hub')}
+        />
+      );
+    }
+
+    if (postOnboardingScreen === 'ownerChat') {
+      return (
+        <OwnerChatView
+          user={user}
+          profile={profile}
+          isAdmin={isAdmin}
+          initialSubscriber={dmTargetSubscriber}
+          onBack={() => {
+            setDmTargetSubscriber(null);
+            navigatePostOnboarding('hub');
+          }}
+        />
+      );
+    }
+
     return (
       <CommunityChannelView
         user={user}
         profile={profile}
+        isAdmin={isAdmin}
+        channelConfig={channelConfig}
+        stories={channelStories}
+        onDeleteStory={handleDeleteStory}
+        onMessageSubscriber={(sub) => {
+          setDmTargetSubscriber(sub);
+          navigatePostOnboarding('ownerChat');
+        }}
         onViewCertificate={() => setOnboardingStatus('verification')}
         onSignOut={handleSignOut}
+        onBack={() => navigatePostOnboarding('hub')}
       />
     );
   }

@@ -144,8 +144,92 @@ export const ADMIN_EMAILS = [
   'nonmtg32@gmail.com',
 ] as const;
 
+export interface OwnerChatThread {
+  id: string;
+  userId: string;
+  userName: string;
+  userHandle: string;
+  userPhoto: string;
+  lastMessageText: string;
+  lastMessageSenderRole: 'user' | 'admin';
+  lastMessageAt: Timestamp | null;
+  unreadForAdmin: number;
+  unreadForUser: number;
+  messageCount: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface OwnerChatMessage {
+  id: string;
+  chatUserId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: 'user' | 'admin';
+  text: string;
+  imageData?: string;
+  createdAt: Timestamp | null;
+}
+
+export interface ChannelConfig {
+  title: string;
+  description: string;
+  photoData: string;
+  shareLink: string;
+  startTradingUrl: string;
+  tradingCommunityUrl: string;
+  allowReactions: boolean;
+  ownerChatEnabled: boolean;
+  storiesEnabled: boolean;
+  channelPaused: boolean;
+  pauseNotice: string;
+  updatedAt: Timestamp | null;
+}
+
+export interface ChannelStory {
+  id: string;
+  imageData: string;
+  caption: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: Timestamp | null;
+  expiresAt: Timestamp | null;
+}
+
+export interface AdminEmailRecord {
+  id: string;
+  email: string;
+  addedBy: string;
+  createdAt: Timestamp | null;
+}
+
 export const ADMIN_EMAIL = 'traderytrifat@gmail.com';
 export const COMMUNITY_CHANNEL_ID = 'qxinfo-community';
+export const START_TRADING_URL = 'https://market-qxinfo-trade.onrender.com';
+export const TRADING_COMMUNITY_URL = 'https://t.me/traderrifatFx';
+export const CHANNEL_MESSAGE_LINK = 'https://t.me/Trader_rifat_132';
+export const DEFAULT_SHARE_LINK = 'https://t.me/qxinfo_net';
+export const DEFAULT_CHANNEL_LOGO_SRC = '/assets/qxinfo-logo.png';
+
+export const DEFAULT_CHANNEL_CONFIG: ChannelConfig = {
+  title: 'qxInfo.net',
+  description:
+    'সফটওয়্যার আপডেট, সার্ভিস নিউজ ও ট্রেডিং টিউটোরিয়াল সরাসরি আমাদের অ্যাডমিন পোর্টাল থেকে এই চ্যানেলে শেয়ার করা হয়। এখানে শুধু অ্যাডমিনরাই পোস্ট করতে পারবেন।',
+  photoData: '',
+  shareLink: DEFAULT_SHARE_LINK,
+  startTradingUrl: START_TRADING_URL,
+  tradingCommunityUrl: TRADING_COMMUNITY_URL,
+  allowReactions: true,
+  ownerChatEnabled: true,
+  storiesEnabled: true,
+  channelPaused: false,
+  pauseNotice: 'Channel updates are temporarily paused.',
+  updatedAt: null,
+};
+
+export function normalizeAdminEmailDocId(email: string): string {
+  return email.trim().toLowerCase();
+}
 
 export function isAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;

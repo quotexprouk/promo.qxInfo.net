@@ -30,6 +30,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 120 && id.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email in [
@@ -37,7 +41,9 @@ service cloud.firestore {
           'traderytrifat@gmail.com',
           'nonmtg32@gmail.com'
         ] ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email is string &&
+          exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower())))
       );
     }
 
@@ -179,6 +185,63 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidOwnerChat(data, pathChatUserId) {
+      return data.userId is string && data.userId == pathChatUserId && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 60 &&
+        data.userHandle is string && data.userHandle.size() >= 2 && data.userHandle.size() <= 32 && data.userHandle.matches('^[a-zA-Z0-9_]+$') &&
+        isSafePhotoUrl(data.userPhoto) &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 140 &&
+        data.lastMessageSenderRole in ['user', 'admin'] &&
+        data.lastMessageAt is timestamp &&
+        data.unreadForAdmin is int && data.unreadForAdmin >= 0 && data.unreadForAdmin <= 100000 &&
+        data.unreadForUser is int && data.unreadForUser >= 0 && data.unreadForUser <= 100000 &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOwnerChatMessage(data, pathChatUserId) {
+      return data.chatUserId is string && data.chatUserId == pathChatUserId && isValidId(data.chatUserId) &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 && data.senderId.matches('^[a-zA-Z0-9_-]+$') &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.senderRole in ['user', 'admin'] &&
+        data.text is string && data.text.size() <= 1500 &&
+        isSafeImageData(data.imageData) &&
+        (data.text.size() > 0 || data.imageData.size() > 0) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChannelConfig(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.description is string && data.description.size() <= 300 &&
+        isSafeImageData(data.photoData) &&
+        isSafeUrl(data.shareLink) && data.shareLink.size() <= 300 &&
+        isSafeUrl(data.startTradingUrl) && data.startTradingUrl.size() <= 300 &&
+        isSafeUrl(data.tradingCommunityUrl) && data.tradingCommunityUrl.size() <= 300 &&
+        data.allowReactions is bool &&
+        data.ownerChatEnabled is bool &&
+        data.storiesEnabled is bool &&
+        data.channelPaused is bool &&
+        data.pauseNotice is string && data.pauseNotice.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChannelStory(data) {
+      return data.imageData is string && data.imageData.size() >= 1 && data.imageData.size() <= 420000 &&
+        data.imageData.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') &&
+        data.caption is string && data.caption.size() <= 200 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_-]+$') &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp;
+    }
+
+    function isValidAdminEmail(data, pathEmailId) {
+      return data.email is string && data.email == pathEmailId && isEmailId(data.email) &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 && data.addedBy.matches('^[a-zA-Z0-9_-]+$') &&
+        data.createdAt is timestamp;
+    }
+
     function isCommunityChannel(channelId) {
       return exists(/databases/$(database)/documents/channels/$(channelId)) &&
         get(/databases/$(database)/documents/channels/$(channelId)).data.visibility == 'community';
@@ -224,11 +287,11 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // /userPrivate/{userId} — Isolated PII (owner only)
+    // /userPrivate/{userId} — Isolated PII (owner or admin)
     // ------------------------------------------------------------------
     match /userPrivate/{userId} {
-      allow get: if isSignedIn() && request.auth.uid == userId;
-      allow list: if false;
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isVerified() &&
         isValidId(userId) &&
@@ -484,6 +547,183 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isVerified() && isValidId(bookmarkId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // /ownerChats/{chatUserId} — Private 1-on-1 Owner Support Chat
+    // ------------------------------------------------------------------
+    match /ownerChats/{chatUserId} {
+      allow get: if isSignedIn() && isValidId(chatUserId) && (resource == null || request.auth.uid == chatUserId || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(chatUserId) &&
+        (request.auth.uid == chatUserId || isAdmin()) &&
+        incoming().userId == chatUserId &&
+        incoming().keys().hasAll([
+          'userId', 'userName', 'userHandle', 'userPhoto',
+          'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt',
+          'unreadForAdmin', 'unreadForUser', 'messageCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'userName', 'userHandle', 'userPhoto',
+          'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt',
+          'unreadForAdmin', 'unreadForUser', 'messageCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidOwnerChat(incoming(), chatUserId) &&
+        incoming().unreadForAdmin == 0 &&
+        incoming().unreadForUser == 0 &&
+        incoming().messageCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(chatUserId) &&
+        isValidOwnerChat(incoming(), chatUserId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Thread owner sends a message
+          (request.auth.uid == chatUserId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userName', 'userHandle', 'userPhoto',
+              'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt',
+              'unreadForAdmin', 'messageCount', 'updatedAt'
+            ]) &&
+            incoming().lastMessageSenderRole == 'user' &&
+            incoming().lastMessageAt == request.time &&
+            incoming().messageCount == existing().messageCount + 1 &&
+            incoming().unreadForAdmin == existing().unreadForAdmin + 1) ||
+          // Action 2: Thread owner marks admin replies as read
+          (request.auth.uid == chatUserId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForUser', 'updatedAt']) &&
+            incoming().unreadForUser == 0) ||
+          // Action 3: Admin replies to member thread
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt',
+              'unreadForUser', 'unreadForAdmin', 'messageCount', 'updatedAt'
+            ]) &&
+            incoming().lastMessageSenderRole == 'admin' &&
+            incoming().lastMessageAt == request.time &&
+            incoming().messageCount == existing().messageCount + 1 &&
+            incoming().unreadForUser == existing().unreadForUser + 1 &&
+            incoming().unreadForAdmin == 0) ||
+          // Action 4: Admin marks thread as read
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadForAdmin', 'updatedAt']) &&
+            incoming().unreadForAdmin == 0)
+        );
+
+      allow delete: if isAdmin() && isValidId(chatUserId);
+
+      // ----------------------------------------------------------------
+      // /ownerChats/{chatUserId}/messages/{messageId}
+      // ----------------------------------------------------------------
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(chatUserId) && isValidId(messageId) && (request.auth.uid == chatUserId || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == chatUserId || isAdmin());
+
+        allow create: if isVerified() &&
+          isValidId(chatUserId) &&
+          isValidId(messageId) &&
+          (request.auth.uid == chatUserId || isAdmin()) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'chatUserId', 'senderId', 'senderName', 'senderRole',
+            'text', 'imageData', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'chatUserId', 'senderId', 'senderName', 'senderRole',
+            'text', 'imageData', 'createdAt'
+          ]) &&
+          isValidOwnerChatMessage(incoming(), chatUserId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/ownerChats/$(chatUserId)) &&
+          getAfter(/databases/$(database)/documents/ownerChats/$(chatUserId)).data.messageCount ==
+            get(/databases/$(database)/documents/ownerChats/$(chatUserId)).data.messageCount + 1 &&
+          (
+            (incoming().senderRole == 'admin' && isAdmin()) ||
+            (incoming().senderRole == 'user' && request.auth.uid == chatUserId)
+          );
+
+        allow update: if false;
+
+        allow delete: if isAdmin() && isValidId(chatUserId) && isValidId(messageId);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /adminEmails/{emailId} — Dynamic Gmail admin allowlist
+    // ------------------------------------------------------------------
+    match /adminEmails/{emailId} {
+      allow get: if isSignedIn() && isEmailId(emailId) && (
+        isAdmin() ||
+        (request.auth.token.email is string && request.auth.token.email.lower() == emailId)
+      );
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isEmailId(emailId) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().keys().hasAll(['email', 'addedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'addedBy', 'createdAt']) &&
+        isValidAdminEmail(incoming(), emailId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isEmailId(emailId);
+    }
+
+    // ------------------------------------------------------------------
+    // /channelConfig/{configId} — Global channel branding & settings
+    // ------------------------------------------------------------------
+    match /channelConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+
+      allow create, update: if isAdmin() &&
+        configId == 'main' &&
+        incoming().keys().hasAll([
+          'title', 'description', 'photoData', 'shareLink',
+          'startTradingUrl', 'tradingCommunityUrl',
+          'allowReactions', 'ownerChatEnabled', 'storiesEnabled',
+          'channelPaused', 'pauseNotice', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'description', 'photoData', 'shareLink',
+          'startTradingUrl', 'tradingCommunityUrl',
+          'allowReactions', 'ownerChatEnabled', 'storiesEnabled',
+          'channelPaused', 'pauseNotice', 'updatedAt'
+        ]) &&
+        isValidChannelConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /channelStories/{storyId} — Channel stories (admin upload, member view)
+    // ------------------------------------------------------------------
+    match /channelStories/{storyId} {
+      allow get: if isSignedIn() && isValidId(storyId);
+      allow list: if isSignedIn() && resource.data.expiresAt is timestamp;
+
+      allow create: if isAdmin() &&
+        isValidId(storyId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['imageData', 'caption', 'createdBy', 'createdByName', 'createdAt', 'expiresAt']) &&
+        incoming().keys().hasOnly(['imageData', 'caption', 'createdBy', 'createdByName', 'createdAt', 'expiresAt']) &&
+        isValidChannelStory(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(storyId);
     }
   }
 }

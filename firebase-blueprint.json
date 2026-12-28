@@ -513,6 +513,269 @@
         }
       },
       "required": ["grantedAt"]
+    },
+    "OwnerChat": {
+      "title": "OwnerChat",
+      "description": "Private 1-on-1 support conversation thread between a member and the admin/owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "userHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "userPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "lastMessageText": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "lastMessageSenderRole": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unreadForAdmin": {
+          "type": "integer"
+        },
+        "unreadForUser": {
+          "type": "integer"
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "userHandle",
+        "userPhoto",
+        "lastMessageText",
+        "lastMessageSenderRole",
+        "lastMessageAt",
+        "unreadForAdmin",
+        "unreadForUser",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OwnerChatMessage": {
+      "title": "OwnerChatMessage",
+      "description": "Direct message inside a private member-to-owner support thread.",
+      "type": "object",
+      "properties": {
+        "chatUserId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 420000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "chatUserId",
+        "senderId",
+        "senderName",
+        "senderRole",
+        "text",
+        "imageData",
+        "createdAt"
+      ]
+    },
+    "ChannelConfig": {
+      "title": "ChannelConfig",
+      "description": "Global channel branding, links, and website control settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "photoData": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 420000
+        },
+        "shareLink": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "startTradingUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "tradingCommunityUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "allowReactions": {
+          "type": "boolean"
+        },
+        "ownerChatEnabled": {
+          "type": "boolean"
+        },
+        "storiesEnabled": {
+          "type": "boolean"
+        },
+        "channelPaused": {
+          "type": "boolean"
+        },
+        "pauseNotice": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "photoData",
+        "shareLink",
+        "startTradingUrl",
+        "tradingCommunityUrl",
+        "allowReactions",
+        "ownerChatEnabled",
+        "storiesEnabled",
+        "channelPaused",
+        "pauseNotice",
+        "updatedAt"
+      ]
+    },
+    "ChannelStory": {
+      "title": "ChannelStory",
+      "description": "Channel photo story uploaded by admins and viewable by all members.",
+      "type": "object",
+      "properties": {
+        "imageData": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 420000
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "imageData",
+        "caption",
+        "createdBy",
+        "createdByName",
+        "createdAt",
+        "expiresAt"
+      ]
+    },
+    "AdminEmail": {
+      "title": "AdminEmail",
+      "description": "Dynamically granted admin email record managed by authorized admins.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "addedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -522,11 +785,23 @@
     },
     "/userPrivate/{userId}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
-      "description": "Private PII records readable and writable only by the owner."
+      "description": "Private PII records readable and writable only by the owner (or readable by admins for subscriber management)."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Admin role documents readable only by the matching user; writes denied from clients."
+    },
+    "/adminEmails/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminEmail" },
+      "description": "Admin-managed Gmail allowlist granting full admin powers."
+    },
+    "/channelConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ChannelConfig" },
+      "description": "Global channel branding, links, and control settings."
+    },
+    "/channelStories/{storyId}": {
+      "schema": { "$ref": "#/entities/ChannelStory" },
+      "description": "Photo stories uploaded by admins and viewable by all authenticated members."
     },
     "/channels/{channelId}": {
       "schema": { "$ref": "#/entities/Channel" },
@@ -551,6 +826,14 @@
     "/photoBookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/PhotoBookmark" },
       "description": "Private saved gallery photos scoped to ownerId."
+    },
+    "/ownerChats/{chatUserId}": {
+      "schema": { "$ref": "#/entities/OwnerChat" },
+      "description": "Private 1-on-1 owner support chat thread metadata, readable only by thread owner or admin."
+    },
+    "/ownerChats/{chatUserId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/OwnerChatMessage" },
+      "description": "Private messages in a member-to-owner support chat thread."
     }
   }
 }

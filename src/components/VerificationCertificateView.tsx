@@ -32,7 +32,7 @@ interface VerificationCertificateViewProps {
 }
 
 const AGREEMENT_BG_SRC = '/assets/aistudio/8825fb307053b1bb4693bfbd458ce9d2_f19214dc.jpg';
-const VERIFIED_SEAL_SRC = '/assets/aistudio/Verified_Certified_Administrators_Seal_799ea8d8.png';
+export const VERIFIED_SEAL_SRC = '/assets/aistudio/Verified_Certified_Administrators_Seal_799ea8d8.png';
 
 const CONFIRMATION_TEXT =
   'I confirm that my information is accurate, I have read and understood the Administrator Agreement, and I voluntarily accept all terms, conditions, and financial obligations, including the $200 monthly server fee and 30% revenue-sharing policy.';
@@ -58,7 +58,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
  * removing its baked-in light gray/white checkerboard background and tightly
  * auto-cropping transparent margins for crisp display and PNG export.
  */
-async function extractTransparentSeal(src: string): Promise<string> {
+export async function extractTransparentSeal(src: string): Promise<string> {
   if (cachedTransparentSealUrl) return cachedTransparentSealUrl;
   const img = await loadImage(src);
   if (!img) return src;
@@ -147,7 +147,7 @@ async function extractTransparentSeal(src: string): Promise<string> {
  * Strips solid white/near-white background from the signature pad data URL
  * so ONLY the drawn ink strokes appear directly above the Admin Signature line.
  */
-async function extractTransparentSignature(src: string): Promise<HTMLCanvasElement | null> {
+export async function extractTransparentSignature(src: string): Promise<HTMLCanvasElement | null> {
   const img = await loadImage(src);
   if (!img) return null;
 
@@ -339,7 +339,7 @@ async function drawCenteredSeal(
  * Generates a single-page landscape desktop certificate (1240x880)
  * OR portrait mobile certificate (900x1360) matching the user's viewport 1:1.
  */
-async function generateSinglePageCertificatePng(
+export async function generateSinglePageCertificatePng(
   data: VerificationProfileData,
   sealDataUrl: string,
   issuedDateLabel: string,

@@ -32,7 +32,6 @@ import {
   ExternalLink,
   FileBadge2,
   Flame,
-  Gift,
   Heart,
   Link2,
   LogOut,
@@ -51,12 +50,16 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   BLUEPRINT_LIMITS,
+  CHANNEL_MESSAGE_LINK,
   clampText,
   COMMUNITY_CHANNEL_ID,
+  DEFAULT_CHANNEL_LOGO_SRC,
   isAdminEmail,
   makeSafeDocId,
   sanitizeHandle,
   sanitizePhotoUrl,
+  type ChannelConfig,
+  type ChannelStory,
   type MemberProfile,
   type Message,
   type ReactionEmoji,
@@ -70,12 +73,21 @@ import {
 } from '../utils/imageCompressor';
 import { playCheckClick, playVerifiedChime, unlockAudio } from '../utils/soundEffects';
 import { PhotoLightbox } from './PhotoLightbox';
+import { AdminChannelProfileView } from './AdminChannelProfileView';
+import { UserChannelProfileView } from './UserChannelProfileView';
+import { StoryViewerModal } from './StoryViewerModal';
 
 interface CommunityChannelViewProps {
   user: User;
   profile: MemberProfile | null;
+  isAdmin?: boolean;
+  channelConfig: ChannelConfig;
+  stories: ChannelStory[];
+  onDeleteStory: (story: ChannelStory) => Promise<void>;
+  onMessageSubscriber: (subscriber: MemberProfile) => void;
   onViewCertificate: () => void;
   onSignOut: () => Promise<void>;
+  onBack?: () => void;
 }
 
 const CHANNEL_MUTE_KEY = 'qxinfo_channel_muted';
@@ -111,10 +123,19 @@ function isSafeHttpUrl(raw: string): boolean {
 export function CommunityChannelView({
   user,
   profile,
+  isAdmin: isAdminProp,
+  channelConfig,
+  stories,
+  onDeleteStory,
+  onMessageSubscriber,
   onViewCertificate,
   onSignOut,
+  onBack,
 }: CommunityChannelViewProps) {
-  const isAdmin = Boolean(user.emailVerified && isAdminEmail(user.email));
+  const isAdmin =
+    typeof isAdminProp === 'boolean'
+      ? isAdminProp
+      : Boolean(user.emailVerified && isAdminEmail(user.email));
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +143,9 @@ export function CommunityChannelView({
   const [userReactions, setUserReactions] = useState<Record<string, ReactionEmoji | null>>({});
 
   // UI state
+  const [showAdminProfile, setShowAdminProfile] = useState(false);
+  const [showUserProfile, setShowUserProfile] = useState(false);
+  const [showStoryViewer, setShowStoryViewer] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [showLinksModal, setShowLinksModal] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -473,6 +497,88 @@ export function CommunityChannelView({
 
   const subscriberLabel = `${subscriberCount} ${subscriberCount === 1 ? 'subscriber' : 'subscribers'}`;
   const hasDraftContent = Boolean(draftText.trim() || selectedPhoto || tutorialUrl.trim());
+  const hasStories = channelConfig.storiesEnabled && stories.length > 0;
+  const channelTitle = channelConfig.title || 'qxInfo.net';
+
+  const handleOpenProfile = () => {
+    if (isAdmin) {
+      setShowAdminProfile(true);
+    } else {
+      setShowUserProfile(true);
+    }
+  };
+
+  if (showUserProfile && !isAdmin) {
+    return (
+      <>
+        <UserChannelProfileView
+          channelConfig={channelConfig}
+          stories={stories}
+          subscriberCount={subscriberCount}
+          isMuted={isMuted}
+          onToggleMute={() => void handleToggleMute()}
+          onBack={() => setShowUserProfile(false)}
+          onSearchChannel={() => {
+            setShowUserProfile(false);
+            setShowSearch(true);
+          }}
+          onOpenStories={() => setShowStoryViewer(true)}
+          onViewCertificate={() => {
+            setShowUserProfile(false);
+            onViewCertificate();
+          }}
+          onSignOut={onSignOut}
+        />
+        {showStoryViewer && hasStories && (
+          <StoryViewerModal
+            stories={stories}
+            channelTitle={channelTitle}
+            channelPhoto={channelConfig.photoData}
+            isAdmin={false}
+            onClose={() => setShowStoryViewer(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  if (showAdminProfile && isAdmin) {
+    return (
+      <>
+        <AdminChannelProfileView
+          user={user}
+          channelConfig={channelConfig}
+          stories={stories}
+          subscriberCount={subscriberCount}
+          onBack={() => setShowAdminProfile(false)}
+          onSearchChannel={() => {
+            setShowAdminProfile(false);
+            setShowSearch(true);
+          }}
+          onOpenStories={() => setShowStoryViewer(true)}
+          onMessageSubscriber={(sub) => {
+            setShowAdminProfile(false);
+            onMessageSubscriber(sub);
+          }}
+          onViewCertificate={() => {
+            setShowAdminProfile(false);
+            onViewCertificate();
+          }}
+          onSignOut={onSignOut}
+        />
+        {showStoryViewer && hasStories && (
+          <StoryViewerModal
+            stories={stories}
+            channelTitle={channelTitle}
+            channelPhoto={channelConfig.photoData}
+            isAdmin={isAdmin}
+            onClose={() => setShowStoryViewer(false)}
+            onDeleteStory={onDeleteStory}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="fixed inset-0 w-full h-[100dvh] tg-channel-bg text-white flex flex-col overflow-hidden">
@@ -497,11 +603,11 @@ export function CommunityChannelView({
       {/* Top Floating Telegram-style Glass Pill Header */}
       <header className="relative z-30 w-full shrink-0 px-3 sm:px-5 pt-3 pb-2">
         <div className="w-full max-w-[760px] mx-auto flex items-center justify-between gap-2.5">
-          {/* Left rounded capsule button */}
+          {/* Left rounded capsule back button */}
           <button
             type="button"
-            onClick={() => setShowInfoModal(true)}
-            aria-label="Channel information and menu"
+            onClick={() => (onBack ? onBack() : setShowInfoModal(true))}
+            aria-label={onBack ? 'Back to menu' : 'Channel information and menu'}
             className="h-11 px-3.5 rounded-full bg-[#242428]/85 hover:bg-[#2E2E34]/90 border border-white/12 backdrop-blur-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-lg shadow-black/40"
           >
             <ChevronLeft className="w-5 h-5 text-white -ml-0.5" />
@@ -515,27 +621,48 @@ export function CommunityChannelView({
           {/* Center title & live subscriber count capsule */}
           <button
             type="button"
-            onClick={() => setShowInfoModal(true)}
+            onClick={handleOpenProfile}
             className="h-11 px-5 sm:px-7 rounded-full bg-[#242428]/85 hover:bg-[#2E2E34]/90 border border-white/12 backdrop-blur-xl flex flex-col items-center justify-center min-w-0 flex-1 max-w-[280px] sm:max-w-[340px] transition-colors cursor-pointer shadow-lg shadow-black/40"
           >
             <span className="text-[15px] font-bold text-white leading-tight truncate max-w-full">
-              qxInfo.net
+              {channelTitle}
             </span>
             <span className="text-[11px] text-white/65 leading-tight tabular-nums whitespace-nowrap">
               {subscriberLabel}
             </span>
           </button>
 
-          {/* Right golden circular Q avatar */}
+          {/* Right circular logo avatar (shows story ring when stories exist) */}
           <button
             type="button"
-            onClick={() => setShowInfoModal(true)}
-            aria-label="Open qxInfo.net profile and actions"
-            className="w-11 h-11 rounded-full bg-gradient-to-br from-[#FBD58E] via-[#F4B15C] to-[#E58A3C] border border-white/25 flex items-center justify-center text-white text-lg font-bold shadow-lg shadow-black/45 hover:brightness-105 active:scale-95 transition-all cursor-pointer shrink-0"
+            onClick={() => {
+              if (!isAdmin && hasStories) {
+                setShowStoryViewer(true);
+              } else {
+                handleOpenProfile();
+              }
+            }}
+            aria-label={`Open ${channelTitle} profile`}
+            className={`w-11 h-11 rounded-full p-[2px] hover:brightness-105 active:scale-95 transition-all cursor-pointer shrink-0 shadow-lg shadow-black/45 ${
+              hasStories
+                ? 'bg-gradient-to-tr from-[#0A84FF] via-[#5AC8FA] to-[#30D158]'
+                : 'bg-transparent'
+            }`}
           >
-            Q
+            <img
+              src={channelConfig.photoData || DEFAULT_CHANNEL_LOGO_SRC}
+              alt={channelTitle}
+              className="w-full h-full rounded-full object-cover border border-white/20"
+            />
           </button>
         </div>
+
+        {/* Maintenance / Pause Notice Banner */}
+        {channelConfig.channelPaused && (
+          <div className="w-full max-w-[760px] mx-auto mt-2 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/25 text-xs text-amber-200 text-center">
+            {channelConfig.pauseNotice || 'Channel updates are temporarily paused.'}
+          </div>
+        )}
 
         {/* Expandable Search Bar */}
         {showSearch && (
@@ -707,33 +834,38 @@ export function CommunityChannelView({
                       )}
 
                       {/* Reactions + Admin controls */}
-                      <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1">
-                          {BROADCAST_REACTIONS.map(({ id, label, Icon }) => {
-                            const active = myReaction === id;
-                            return (
-                              <button
-                                key={id}
-                                type="button"
-                                onClick={() => void handleReact(msg, id)}
-                                aria-label={label}
-                                aria-pressed={active}
-                                className={`h-7 px-2.5 rounded-full text-xs inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                                  active
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-white/6 hover:bg-white/12 text-white/70 hover:text-white'
-                                }`}
-                              >
-                                <Icon className={`w-3.5 h-3.5 ${active ? 'fill-current' : ''}`} />
-                              </button>
-                            );
-                          })}
-                          {msg.reactionCount > 0 && (
-                            <span className="text-xs font-semibold text-white/75 tabular-nums pl-1">
-                              {msg.reactionCount}
-                            </span>
-                          )}
-                        </div>
+                      {(channelConfig.allowReactions || isAdmin) && (
+                        <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            {channelConfig.allowReactions && (
+                              <>
+                                {BROADCAST_REACTIONS.map(({ id, label, Icon }) => {
+                                  const active = myReaction === id;
+                                  return (
+                                    <button
+                                      key={id}
+                                      type="button"
+                                      onClick={() => void handleReact(msg, id)}
+                                      aria-label={label}
+                                      aria-pressed={active}
+                                      className={`h-7 px-2.5 rounded-full text-xs inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                        active
+                                          ? 'bg-blue-600 text-white'
+                                          : 'bg-white/6 hover:bg-white/12 text-white/70 hover:text-white'
+                                      }`}
+                                    >
+                                      <Icon className={`w-3.5 h-3.5 ${active ? 'fill-current' : ''}`} />
+                                    </button>
+                                  );
+                                })}
+                                {msg.reactionCount > 0 && (
+                                  <span className="text-xs font-semibold text-white/75 tabular-nums pl-1">
+                                    {msg.reactionCount}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
 
                         {isAdmin && (
                           <div className="flex items-center gap-1">
@@ -781,6 +913,7 @@ export function CommunityChannelView({
                           </div>
                         )}
                       </div>
+                      )}
                     </div>
                   </article>
                 </div>
@@ -935,25 +1068,17 @@ export function CommunityChannelView({
           ) : (
             /* ── SUBSCRIBER READ-ONLY BOTTOM BAR (exact match to Screenshot 1) ── */
             <div className="flex items-center gap-2.5 sm:gap-3">
-              {/* Left dual-icon capsule */}
-              <div className="h-12 px-1.5 rounded-full bg-[#26262A]/90 border border-white/14 backdrop-blur-xl inline-flex items-center gap-0.5 shadow-lg shadow-black/50 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowInfoModal(true)}
-                  aria-label="Channel information"
-                  className="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
-                >
-                  <MessageSquareText className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowLinksModal(true)}
-                  aria-label="Official qxInfo.net links"
-                  className="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
-                >
-                  <Gift className="w-5 h-5" />
-                </button>
-              </div>
+              {/* Left circular direct message button (Gift removed) */}
+              <a
+                href={CHANNEL_MESSAGE_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Message on Telegram"
+                title="Message on Telegram"
+                className="w-12 h-12 rounded-full bg-[#26262A]/90 hover:bg-[#313136] border border-white/14 backdrop-blur-xl flex items-center justify-center text-white transition-colors shrink-0 shadow-lg shadow-black/50"
+              >
+                <MessageSquareText className="w-5 h-5" />
+              </a>
 
               {/* Center wide Mute / Unmute capsule */}
               <button
@@ -996,17 +1121,31 @@ export function CommunityChannelView({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col items-center text-center gap-2">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#FBD58E] via-[#F4B15C] to-[#E58A3C] flex items-center justify-center text-white text-3xl font-bold shadow-lg">
-                Q
-              </div>
-              <h2 className="text-lg font-bold">qxInfo.net</h2>
+              <img
+                src={channelConfig.photoData || DEFAULT_CHANNEL_LOGO_SRC}
+                alt={channelTitle}
+                className="w-16 h-16 rounded-full object-cover shadow-lg border border-white/15"
+              />
+              <h2 className="text-lg font-bold">{channelTitle}</h2>
               <p className="text-xs text-white/60 inline-flex items-center gap-1.5 tabular-nums">
                 <Users className="w-3.5 h-3.5" />
                 {subscriberLabel} · Official Broadcast Channel
               </p>
               <p className="text-xs text-white/75 leading-relaxed pt-1">
-                সফটওয়্যার আপডেট, সার্ভিস নিউজ ও ট্রেডিং টিউটোরিয়াল সরাসরি আমাদের অ্যাডমিন পোর্টাল থেকে এই চ্যানেলে শেয়ার করা হয়। এখানে শুধু অ্যাডমিনরাই পোস্ট করতে পারবেন।
+                {channelConfig.description}
               </p>
+              {hasStories && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowInfoModal(false);
+                    setShowStoryViewer(true);
+                  }}
+                  className="mt-1 h-8 px-3.5 rounded-full bg-[#0A84FF]/20 hover:bg-[#0A84FF]/30 text-[#5AC8FA] text-xs font-medium cursor-pointer"
+                >
+                  View Story ({stories.length})
+                </button>
+              )}
             </div>
 
             <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-3 text-xs space-y-1">
@@ -1076,16 +1215,16 @@ export function CommunityChannelView({
 
             <div className="space-y-2.5">
               <a
-                href="https://market-qxinfo-trade.onrender.com"
+                href={channelConfig.startTradingUrl || 'https://market-qxinfo-trade.onrender.com'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 text-sm font-semibold text-white transition-colors"
               >
-                <span>qxInfo.net Portal</span>
+                <span>{channelTitle} Portal</span>
                 <ExternalLink className="w-4 h-4 text-sky-400" />
               </a>
               <a
-                href="https://t.me/traderrifatFx"
+                href={channelConfig.tradingCommunityUrl || 'https://t.me/traderrifatFx'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/10 text-sm font-semibold text-white transition-colors"
@@ -1104,6 +1243,17 @@ export function CommunityChannelView({
             </button>
           </div>
         </div>
+      )}
+
+      {showStoryViewer && hasStories && (
+        <StoryViewerModal
+          stories={stories}
+          channelTitle={channelTitle}
+          channelPhoto={channelConfig.photoData}
+          isAdmin={isAdmin}
+          onClose={() => setShowStoryViewer(false)}
+          onDeleteStory={onDeleteStory}
+        />
       )}
 
       <PhotoLightbox
